@@ -249,7 +249,7 @@ function GroupTicketSales({ entrySales, revenueEntries, ticketItems }: {
   revenueEntries: RevenueEntry[];
   ticketItems: TicketItem[];
 }) {
-  const rows: { date: string; name: string; price: number; qty: number; total: number }[] = [];
+  const rows: { date: string; time: string; name: string; price: number; qty: number; total: number }[] = [];
   revenueEntries.forEach(entry => {
     entry.items.forEach(item => {
       const ticket = ticketItems.find(ticketItem => ticketItem.id === item.ticketItemId);
@@ -258,7 +258,12 @@ function GroupTicketSales({ entrySales, revenueEntries, ticketItems }: {
       const legacyGroup = itemName.match(/₹\s*([\d,]+).*x\s*(\d+)\s*$/i);
       const price = legacyGroup ? Number(legacyGroup[1].replace(/,/g, '')) : item.unitPrice;
       const qty = legacyGroup ? Number(legacyGroup[2]) : item.quantity;
-      rows.push({ date: entry.date, name: itemName, price, qty, total: item.total });
+      const groupName = itemName
+        .replace(/^Group Ticket\s*\(/i, '')
+        .replace(/\s*\([^)]*\)\)\s*x\s*\d+\s*$/i, '')
+        .replace(/\)\s*x\s*\d+\s*$/i, '')
+        .trim() || itemName;
+      rows.push({ date: entry.date, time: entry.createdAt, name: groupName, price, qty, total: item.total });
     });
   });
   rows.sort((a, b) => a.date.localeCompare(b.date));
@@ -279,8 +284,8 @@ function GroupTicketSales({ entrySales, revenueEntries, ticketItems }: {
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-gray-100">
-              {['Date', 'Group Name', 'Price/Ticket', 'Tickets', 'Total'].map(h => (
-                <th key={h} className={`py-2.5 text-xs font-semibold text-gray-400 uppercase tracking-wide ${h === 'Date' || h === 'Group Name' ? 'text-left' : 'text-right'}`}>{h}</th>
+              {['Date', 'Time', 'Group Name', 'Price/Ticket', 'Tickets', 'Total'].map(h => (
+                <th key={h} className={`py-2.5 text-xs font-semibold text-gray-400 uppercase tracking-wide ${h === 'Date' || h === 'Time' || h === 'Group Name' ? 'text-left' : 'text-right'}`}>{h}</th>
               ))}
             </tr>
           </thead>
@@ -288,6 +293,7 @@ function GroupTicketSales({ entrySales, revenueEntries, ticketItems }: {
             {rows.map((row, i) => (
               <tr key={i} className="border-b border-gray-50 table-row-hover">
                 <td className="py-3 text-gray-500 text-xs whitespace-nowrap">{format(new Date(row.date), 'dd MMM')}</td>
+                <td className="py-3 text-gray-500 text-xs whitespace-nowrap">{new Date(row.time).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }).toUpperCase()}</td>
                 <td className="py-3 font-medium text-gray-900">{row.name}</td>
                 <td className="py-3 text-right text-gray-600">{fmt(row.price)}</td>
                 <td className="py-3 text-right text-gray-600">{row.qty}</td>
@@ -297,7 +303,7 @@ function GroupTicketSales({ entrySales, revenueEntries, ticketItems }: {
           </tbody>
           <tfoot>
             <tr className="border-t-2 border-gray-200">
-              <td colSpan={3} className="py-3 text-sm font-semibold text-gray-700">Total</td>
+              <td colSpan={4} className="py-3 text-sm font-semibold text-gray-700">Total</td>
               <td className="py-3 text-right font-bold text-gray-900">{totalPeople}</td>
               <td className="py-3 text-right font-bold text-emerald-700">{fmt(totalRevenue)}</td>
             </tr>
