@@ -721,11 +721,17 @@ function buildItemSales(rev: any[], ticketItems: any[], addonEntries: AddOnEntry
       } else {
         const isUltimate = item.name === 'Ultimate Pet Lover Entry Ticket';
         const isEntry = item.name === 'Entry Ticket';
+        // Group tickets are stored as one priced line item (quantity 1); the
+        // number of people is part of the transaction label: "... x N".
+        const isGroup = getTicketTypeKey(item.name ?? t?.name ?? item.ticketItemId) === 'group';
+        const groupCount = isGroup
+          ? Number((item.name ?? '').match(/\bx\s*(\d+)\s*$/i)?.[1] ?? item.quantity)
+          : item.quantity;
         const key = isUltimate ? 'Ultimate Pet Lover Ticket'
           : isEntry && hasPetFeed ? 'Combo Ticket'
           : getOriginalTicketTypeName(item.ticketItemId, item.name ?? t?.name, ticketItems);
         const componentRevenue = isUltimate ? liveFeedTotal : (isEntry && hasPetFeed ? petFeedTotal : 0);
-        addInvoiceSale(key, item.quantity, item.total + componentRevenue);
+        addInvoiceSale(key, groupCount, item.total + componentRevenue);
       }
     });
     Object.entries(invoiceSales).forEach(([key, value]) => {

@@ -1,6 +1,9 @@
-import { useState, useMemo } from 'react';
+import { useState, useEffect } from 'react';
 import { useApp } from '@/store/AppContext';
 import { IconTrash, IconUser, IconClose } from '@/components/Icons';
+import { fetchCustomersPage } from '@/lib/dbSync';
+
+const CUSTOMER_PAGE_SIZE = 50;
 
 function IconWhatsApp({ size = 16, className = '' }: { size?: number; className?: string }) {
   return (
@@ -20,24 +23,48 @@ export default function Customers() {
   const [bulkModal, setBulkModal] = useState(false);
   const [customMsg, setCustomMsg] = useState('');
   const [selectedTemplate, setSelectedTemplate] = useState('');
+  const [loadedCustomers, setLoadedCustomers] = useState<typeof state.customers>([]);
+  const [customerCount, setCustomerCount] = useState(0);
+  const [loadingCustomers, setLoadingCustomers] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
 
-  const filtered = useMemo(() => {
-    const q = search.toLowerCase();
-    return state.customers
-      .filter(c => !q || c.name.toLowerCase().includes(q) || c.phone.includes(q))
-      .filter(c => !fromDate || c.lastVisit >= fromDate)
-      .filter(c => !toDate   || c.lastVisit <= toDate)
-      .sort((a, b) => new Date(b.lastVisit).getTime() - new Date(a.lastVisit).getTime());
-  }, [state.customers, search, fromDate, toDate]);
+  useEffect(() => {
+    let active = true;
+    setLoadingCustomers(true);
+    setLoadedCustomers([]);
+    const timer = window.setTimeout(() => fetchCustomersPage({ offset: 0, limit: CUSTOMER_PAGE_SIZE, search, fromDate, toDate })
+      .then(({ customers: page, total }) => {
+        if (!active) return;
+        setLoadedCustomers(page);
+        setCustomerCount(total);
+      })
+      .finally(() => { if (active) setLoadingCustomers(false); }), 250);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [search, fromDate, toDate]);
 
-  const totalCustomers = state.customers.length;
-  // Only total customers are needed in this view
+  useEffect(() => { setSelected([]); }, [search, fromDate, toDate]);
+
+  const customers = loadedCustomers;
+
+  const filtered = customers;
+
+  const totalCustomers = customerCount;
+
+  const loadMoreCustomers = async () => {
+    setLoadingMore(true);
+    try {
+      const { customers: page } = await fetchCustomersPage({ offset: loadedCustomers.length, limit: CUSTOMER_PAGE_SIZE, search, fromDate, toDate });
+      setLoadedCustomers(prev => [...prev, ...page]);
+    } finally { setLoadingMore(false); }
+  };
 
   const toggleSelect = (id: string) =>
     setSelected(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
 
-  const selectAll = () =>
-    setSelected(selected.length === filtered.length ? [] : filtered.map(c => c.id));
+  const allVisibleSelected = filtered.length > 0 && filtered.every(c => selected.includes(c.id));
+  const selectAll = () => setSelected(prev => allVisibleSelected
+    ? prev.filter(id => !filtered.some(customer => customer.id === id))
+    : [...new Set([...prev, ...filtered.map(customer => customer.id)])]);
 
   const buildMessage = (name: string) => {
     const tpl = state.whatsappTemplates.find(t => t.id === selectedTemplate);
@@ -53,7 +80,7 @@ export default function Customers() {
   };
 
   const sendBulk = () => {
-    const targets = state.customers.filter(c => selected.includes(c.id) && c.phone);
+    const targets = customers.filter(c => selected.includes(c.id) && c.phone);
     targets.forEach((c, i) => {
       setTimeout(() => openWhatsApp(c.phone, c.name), i * 800);
     });
@@ -107,7 +134,7 @@ export default function Customers() {
       {/* Stats: show only Total Customers */}
       <div className="grid grid-cols-1 gap-4">
         <div className="card text-center py-4 w-full max-w-xs">
-          <p className="text-xs text-gray-400 font-medium uppercase tracking-wide">Total Customers</p>
+          <p className="text-xs text-gray-400 font-medium uppercase tracking-wide">Matching Customers</p>
           <p className="text-2xl font-bold text-gray-900 mt-1">{totalCustomers}</p>
         </div>
       </div>
@@ -134,13 +161,15 @@ export default function Customers() {
           )}
           {filtered.length > 0 && (
             <label className="flex items-center gap-2 text-sm text-gray-600 cursor-pointer select-none">
-              <input type="checkbox" checked={selected.length === filtered.length && filtered.length > 0} onChange={selectAll} className="w-4 h-4 rounded" />
+              <input type="checkbox" checked={allVisibleSelected} onChange={selectAll} className="w-4 h-4 rounded" />
               Select all
             </label>
           )}
         </div>
 
-        {filtered.length === 0 ? (
+        {loadingCustomers ? (
+          <div className="text-center py-14 text-gray-400">Loading customers...</div>
+        ) : filtered.length === 0 ? (
           <div className="text-center py-14 text-gray-400">
             <div className="w-14 h-14 rounded-2xl bg-gray-100 flex items-center justify-center mx-auto mb-3">
               <IconUser size={24} className="text-gray-300" />
@@ -154,8 +183,8 @@ export default function Customers() {
               <thead>
                 <tr className="border-b border-gray-100">
                   <th className="py-3 w-8"></th>
-                  {['Name', 'Phone', 'Visits', 'Last Visit', ''].map(h => (
-                    <th key={h} className={`py-3 text-xs font-semibold text-gray-400 uppercase tracking-wide ${h === 'Visits' ? 'text-center' : 'text-left'}`}>{h}</th>
+                  {['Name', 'Phone', 'Type', 'Visit', 'Last Visit', 'WhatsApp', 'Delete'].map(h => (
+                    <th key={h} className={`py-3 text-xs font-semibold text-gray-400 uppercase tracking-wide ${h === 'Visit' ? 'text-center' : h === 'WhatsApp' || h === 'Delete' ? 'text-center' : 'text-left'}`}>{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -174,13 +203,13 @@ export default function Customers() {
                       </div>
                     </td>
                     <td className="py-3 text-gray-600">{c.phone || <span className="text-gray-300">—</span>}</td>
+                    <td className="py-3 text-gray-600">{c.ticketTypes?.length ? c.ticketTypes.join(', ') : <span className="text-gray-300">—</span>}</td>
                     <td className="py-3 text-center">
                       <span className="badge-gray">{c.visitCount}</span>
                     </td>
                     <td className="py-3 text-gray-400 text-xs">{new Date(c.lastVisit).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</td>
                     <td className="py-3">
-                      <div className="flex items-center gap-1 justify-end">
-                        {c.phone && (
+                      {c.phone && (
                           <button
                             onClick={() => { setCustomMsg(''); setSelectedTemplate(''); setMsgModal({ phone: c.phone, name: c.name }); }}
                             className="btn-icon text-green-500 hover:bg-green-50"
@@ -188,16 +217,24 @@ export default function Customers() {
                           >
                             <IconWhatsApp size={15} />
                           </button>
-                        )}
-                        <button onClick={() => { if (confirm('Delete this customer?')) dispatch({ type: 'DELETE_CUSTOMER', payload: c.id }); }} className="btn-icon">
+                      )}
+                    </td>
+                    <td className="py-3 text-right">
+                        <button onClick={() => { if (confirm('Delete this customer?')) { dispatch({ type: 'DELETE_CUSTOMER', payload: c.id }); setLoadedCustomers(prev => prev.filter(customer => customer.id !== c.id)); setCustomerCount(prev => Math.max(0, prev - 1)); } }} className="btn-icon">
                           <IconTrash size={13} />
                         </button>
-                      </div>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+        {!loadingCustomers && loadedCustomers.length < customerCount && (
+          <div className="flex justify-center pt-4">
+            <button type="button" onClick={loadMoreCustomers} disabled={loadingMore} className="btn-secondary">
+              {loadingMore ? 'Loading...' : `Load more customers (${loadedCustomers.length} of ${customerCount})`}
+            </button>
           </div>
         )}
       </div>

@@ -9,7 +9,7 @@ import type {
 import {
   upsertRevenue, deleteRevenue, fetchRevenue, recycleInvoiceNo,
   upsertExpense, deleteExpense, fetchExpenses,
-  upsertCustomer, deleteCustomer, fetchCustomers,
+  upsertCustomer, deleteCustomer,
   upsertAddonEntry, deleteAddonEntry, fetchAddonEntries,
   upsertAttendance, deleteAttendance, fetchAttendance,
   upsertEmployeeCharge, deleteEmployeeCharge, fetchEmployeeCharges,
@@ -585,7 +585,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }, 3000);
     });
     fetchExpenses().then(expenses => { if (expenses.length) dispatch({ type: 'LOAD_EXPENSES', payload: expenses }); });
-    fetchCustomers().then(customers => { if (customers.length) dispatch({ type: 'LOAD_CUSTOMERS', payload: customers }); });
     fetchAddonEntries().then(addons => { if (addons.length) dispatch({ type: 'LOAD_ADDONS', payload: addons }); });
     fetchAttendance().then(attendance => { if (attendance.length) dispatch({ type: 'LOAD_ATTENDANCE', payload: attendance }); });
     fetchEmployeeCharges().then(empCharges => { if (empCharges.length) dispatch({ type: 'LOAD_EMPLOYEE_CHARGES', payload: empCharges }); });
@@ -623,7 +622,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const mapCustomer = (r: any): CustomerRecord => ({
       id: r.id, name: r.name, phone: r.phone,
       visitCount: r.visit_count, totalSpent: r.total_spent,
-      lastVisit: r.last_visit, createdAt: r.created_at,
+      lastVisit: r.last_visit, createdAt: r.created_at, ticketTypes: r.ticket_types ?? [],
     });
     const mapAddon = (r: any): AddOnEntry => ({
       id: r.id, date: r.date, staffId: r.staff_id,

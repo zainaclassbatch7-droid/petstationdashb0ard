@@ -42,7 +42,8 @@ create table if not exists customers (
   visit_count integer default 1,
   total_spent numeric default 0,
   last_visit text,
-  created_at timestamptz not null
+  created_at timestamptz not null,
+  ticket_types text[] not null default '{}'
 );
 
 create table if not exists addon_entries (

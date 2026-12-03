@@ -173,6 +173,7 @@ export async function upsertCustomer(c: CustomerRecord) {
     id: c.id, name: c.name, phone: c.phone,
     visit_count: c.visitCount, total_spent: c.totalSpent,
     last_visit: c.lastVisit, created_at: c.createdAt,
+    ticket_types: c.ticketTypes ?? [],
   }, { onConflict: 'id' });
   if (error) console.error('[supabase] upsertCustomer:', error.message);
 }
@@ -182,24 +183,36 @@ export async function deleteCustomer(id: string) {
   if (error) console.error('[supabase] deleteCustomer:', error.message);
 }
 
-export async function fetchCustomers(): Promise<CustomerRecord[]> {
-  const allRows: any[] = [];
-  const PAGE = 1000;
-  let from = 0;
-  while (true) {
-    const { data, error } = await supabase.from('customers').select('*')
-      .order('created_at', { ascending: false }).range(from, from + PAGE - 1);
-    if (error) { console.error('[supabase] fetchCustomers:', error.message); break; }
-    if (!data || data.length === 0) break;
-    allRows.push(...data);
-    if (data.length < PAGE) break;
-    from += PAGE;
-  }
-  return allRows.map(r => ({
+function mapCustomerRow(r: any): CustomerRecord {
+  return {
     id: r.id, name: r.name, phone: r.phone,
     visitCount: r.visit_count, totalSpent: r.total_spent,
-    lastVisit: r.last_visit, createdAt: r.created_at,
-  }));
+    lastVisit: r.last_visit, createdAt: r.created_at, ticketTypes: r.ticket_types ?? [],
+  };
+}
+
+export async function fetchCustomersPage(options: { offset?: number; limit?: number; search?: string; fromDate?: string; toDate?: string } = {}) {
+  const { offset = 0, limit = 50, search = '', fromDate = '', toDate = '' } = options;
+  let query = supabase.from('customers').select('*', { count: 'exact' });
+  if (search.trim()) {
+    const term = search.trim().replace(/[,%()]/g, ' ');
+    query = query.or(`name.ilike.%${term}%,phone.ilike.%${term}%`);
+  }
+  if (fromDate) query = query.gte('last_visit', fromDate);
+  if (toDate) query = query.lte('last_visit', toDate);
+  const { data, count, error } = await query
+    .order('last_visit', { ascending: false }).range(offset, offset + limit - 1);
+  if (error) { console.error('[supabase] fetchCustomersPage:', error.message); return { customers: [], total: 0 }; }
+  return { customers: (data ?? []).map(mapCustomerRow), total: count ?? 0 };
+}
+
+export async function findCustomer(phone: string, name: string): Promise<CustomerRecord | null> {
+  const query = phone
+    ? supabase.from('customers').select('*').eq('phone', phone).limit(1)
+    : supabase.from('customers').select('*').eq('name', name).limit(1);
+  const { data, error } = await query.maybeSingle();
+  if (error) { console.error('[supabase] findCustomer:', error.message); return null; }
+  return data ? mapCustomerRow(data) : null;
 }
 
 // ── ADD-ONS ───────────────────────────────────────────────────────────────────

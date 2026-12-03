@@ -2,7 +2,7 @@ import { useState, useMemo, useRef, useEffect } from 'react';
 import { useApp } from '@/store/AppContext';
 import type { RevenueEntry } from '@/types';
 import { format } from 'date-fns';
-import { saveBillMessage, fetchBillMessage, saveBillLayout, fetchBillLayout, getNextInvoiceNo, upsertRevenue } from '@/lib/dbSync';
+import { saveBillMessage, fetchBillMessage, saveBillLayout, fetchBillLayout, getNextInvoiceNo, upsertRevenue, findCustomer } from '@/lib/dbSync';
 import type { BillLayout } from '@/lib/dbSync';
 import { IconPlus, IconMinus, IconTrash, IconClose, IconCheck, IconSync, IconReceipt } from '@/components/Icons';
 interface CartItem { ticketItemId: string; name: string; price: number; quantity: number; }
@@ -392,6 +392,12 @@ export default function Billing() {
     const invoiceNo = await getNextInvoiceNo();
     const snapName = customerNameRef2.current.trim();
     const snapPhone = customerPhoneRef2.current.trim();
+    const purchasedTicketTypes = [...new Set(positiveItems.map(item => item.ticketItemId.startsWith('group-ticket-')
+      ? 'Group Ticket'
+      : item.name.toLowerCase().includes('ultimate') ? 'Ultimate Pet Lover Ticket'
+      : item.name.toLowerCase().includes('combo') ? 'Combo Ticket'
+      : item.name.toLowerCase().includes('entry') ? 'Entry Ticket'
+      : item.name))];
     const entry: RevenueEntry = {
       id: crypto.randomUUID(),
       date: today,
@@ -407,11 +413,13 @@ export default function Billing() {
     dispatch({ type: 'ADD_REVENUE', payload: entry });
     upsertRevenue(entry).then(() => dispatch({ type: 'MARK_SYNCED', payload: [entry.id] })).catch(() => {});
     if (snapName) {
-      const existing = stateRef.current.customers.find(c => c.phone === snapPhone && snapPhone !== '') || stateRef.current.customers.find(c => c.name.toLowerCase() === snapName.toLowerCase() && !snapPhone);
+      const existing = stateRef.current.customers.find(c => c.phone === snapPhone && snapPhone !== '')
+        || stateRef.current.customers.find(c => c.name.toLowerCase() === snapName.toLowerCase() && !snapPhone)
+        || await findCustomer(snapPhone, snapName);
       if (existing) {
-        dispatch({ type: 'UPSERT_CUSTOMER', payload: { ...existing, visitCount: existing.visitCount + 1, totalSpent: existing.totalSpent + entry.totalAmount, lastVisit: today } });
+        dispatch({ type: 'UPSERT_CUSTOMER', payload: { ...existing, visitCount: existing.visitCount + 1, totalSpent: existing.totalSpent + entry.totalAmount, lastVisit: today, ticketTypes: [...new Set([...(existing.ticketTypes ?? []), ...purchasedTicketTypes])] } });
       } else {
-        dispatch({ type: 'UPSERT_CUSTOMER', payload: { id: `cust-${Date.now()}`, name: snapName, phone: snapPhone, visitCount: 1, totalSpent: entry.totalAmount, lastVisit: today, createdAt: new Date().toISOString() } });
+        dispatch({ type: 'UPSERT_CUSTOMER', payload: { id: `cust-${Date.now()}`, name: snapName, phone: snapPhone, visitCount: 1, totalSpent: entry.totalAmount, lastVisit: today, createdAt: new Date().toISOString(), ticketTypes: purchasedTicketTypes } });
       }
     }
     setLastEntry(entry);

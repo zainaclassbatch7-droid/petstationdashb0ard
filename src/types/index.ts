@@ -179,6 +179,7 @@ export interface CustomerRecord {
   totalSpent: number;
   lastVisit: string;
   createdAt: string;
+  ticketTypes?: string[];
 }
 
 // ── WHATSAPP ──────────────────────────────────────────────────────────────────
