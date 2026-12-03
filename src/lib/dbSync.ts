@@ -191,8 +191,8 @@ function mapCustomerRow(r: any): CustomerRecord {
   };
 }
 
-export async function fetchCustomersPage(options: { offset?: number; limit?: number; search?: string; fromDate?: string; toDate?: string } = {}) {
-  const { offset = 0, limit = 50, search = '', fromDate = '', toDate = '' } = options;
+export async function fetchCustomersPage(options: { offset?: number; limit?: number; search?: string; fromDate?: string; toDate?: string; ticketType?: string } = {}) {
+  const { offset = 0, limit = 50, search = '', fromDate = '', toDate = '', ticketType = '' } = options;
   let query = supabase.from('customers').select('*', { count: 'exact' });
   if (search.trim()) {
     const term = search.trim().replace(/[,%()]/g, ' ');
@@ -200,6 +200,7 @@ export async function fetchCustomersPage(options: { offset?: number; limit?: num
   }
   if (fromDate) query = query.gte('last_visit', fromDate);
   if (toDate) query = query.lte('last_visit', toDate);
+  if (ticketType) query = query.contains('ticket_types', [ticketType]);
   const { data, count, error } = await query
     .order('last_visit', { ascending: false }).range(offset, offset + limit - 1);
   if (error) { console.error('[supabase] fetchCustomersPage:', error.message); return { customers: [], total: 0 }; }

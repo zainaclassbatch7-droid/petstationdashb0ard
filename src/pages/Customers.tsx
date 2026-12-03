@@ -2,8 +2,10 @@ import { useState, useEffect } from 'react';
 import { useApp } from '@/store/AppContext';
 import { IconTrash, IconUser, IconClose } from '@/components/Icons';
 import { fetchCustomersPage } from '@/lib/dbSync';
+import { exportCustomersExcel } from '@/lib/exportExcel';
 
 const CUSTOMER_PAGE_SIZE = 50;
+const TICKET_TYPES = ['Entry Ticket', 'Combo Ticket', 'Ultimate Pet Lover Ticket', 'Group Ticket'];
 
 function IconWhatsApp({ size = 16, className = '' }: { size?: number; className?: string }) {
   return (
@@ -18,6 +20,7 @@ export default function Customers() {
   const [search, setSearch] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const [ticketType, setTicketType] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
   const [msgModal, setMsgModal] = useState<{ phone: string; name: string } | null>(null);
   const [bulkModal, setBulkModal] = useState(false);
@@ -27,12 +30,13 @@ export default function Customers() {
   const [customerCount, setCustomerCount] = useState(0);
   const [loadingCustomers, setLoadingCustomers] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     let active = true;
     setLoadingCustomers(true);
     setLoadedCustomers([]);
-    const timer = window.setTimeout(() => fetchCustomersPage({ offset: 0, limit: CUSTOMER_PAGE_SIZE, search, fromDate, toDate })
+    const timer = window.setTimeout(() => fetchCustomersPage({ offset: 0, limit: CUSTOMER_PAGE_SIZE, search, fromDate, toDate, ticketType })
       .then(({ customers: page, total }) => {
         if (!active) return;
         setLoadedCustomers(page);
@@ -40,9 +44,9 @@ export default function Customers() {
       })
       .finally(() => { if (active) setLoadingCustomers(false); }), 250);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [search, fromDate, toDate]);
+  }, [search, fromDate, toDate, ticketType]);
 
-  useEffect(() => { setSelected([]); }, [search, fromDate, toDate]);
+  useEffect(() => { setSelected([]); }, [search, fromDate, toDate, ticketType]);
 
   const customers = loadedCustomers;
 
@@ -53,9 +57,24 @@ export default function Customers() {
   const loadMoreCustomers = async () => {
     setLoadingMore(true);
     try {
-      const { customers: page } = await fetchCustomersPage({ offset: loadedCustomers.length, limit: CUSTOMER_PAGE_SIZE, search, fromDate, toDate });
+      const { customers: page } = await fetchCustomersPage({ offset: loadedCustomers.length, limit: CUSTOMER_PAGE_SIZE, search, fromDate, toDate, ticketType });
       setLoadedCustomers(prev => [...prev, ...page]);
     } finally { setLoadingMore(false); }
+  };
+
+  const downloadCustomers = async () => {
+    setExporting(true);
+    try {
+      const allCustomers: typeof state.customers = [];
+      let offset = 0;
+      while (offset < customerCount) {
+        const { customers: page } = await fetchCustomersPage({ offset, limit: 500, search, fromDate, toDate, ticketType });
+        if (!page.length) break;
+        allCustomers.push(...page);
+        offset += page.length;
+      }
+      exportCustomersExcel(allCustomers);
+    } finally { setExporting(false); }
   };
 
   const toggleSelect = (id: string) =>
@@ -123,12 +142,17 @@ export default function Customers() {
           <h2 className="page-title">Customers</h2>
           <p className="page-subtitle">Visitor records collected from billing</p>
         </div>
-        {selected.length > 0 && (
-          <button onClick={() => setBulkModal(true)} className="btn-primary gap-2">
-            <IconWhatsApp size={15} />
-            Message {selected.length} selected
+        <div className="flex items-center gap-2 flex-wrap">
+          <button onClick={downloadCustomers} disabled={exporting || loadingCustomers || customerCount === 0} className="btn-secondary">
+            {exporting ? 'Preparing Excel...' : 'Download Excel'}
           </button>
-        )}
+          {selected.length > 0 && (
+            <button onClick={() => setBulkModal(true)} className="btn-primary gap-2">
+              <IconWhatsApp size={15} />
+              Message {selected.length} selected
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Stats: show only Total Customers */}
@@ -156,8 +180,15 @@ export default function Customers() {
             <label className="text-sm font-medium text-gray-600">To</label>
             <input type="date" className="input w-auto" value={toDate} onChange={e => setToDate(e.target.value)} />
           </div>
-          {(fromDate || toDate) && (
-            <button type="button" className="btn-secondary btn-sm" onClick={() => { setFromDate(''); setToDate(''); }}>Clear</button>
+          <div className="flex items-center gap-2">
+            <label className="text-sm font-medium text-gray-600">Type</label>
+            <select className="input w-auto" value={ticketType} onChange={e => setTicketType(e.target.value)}>
+              <option value="">All types</option>
+              {TICKET_TYPES.map(type => <option key={type} value={type}>{type}</option>)}
+            </select>
+          </div>
+          {(fromDate || toDate || ticketType || search) && (
+            <button type="button" className="btn-secondary btn-sm" onClick={() => { setSearch(''); setFromDate(''); setToDate(''); setTicketType(''); }}>Clear</button>
           )}
           {filtered.length > 0 && (
             <label className="flex items-center gap-2 text-sm text-gray-600 cursor-pointer select-none">

@@ -1,5 +1,5 @@
 import XLSXStyle from 'xlsx-js-style';
-import type { RevenueEntry, ExpenseEntry, TicketItem, AddOnEntry, Ledger } from '@/types';
+import type { RevenueEntry, ExpenseEntry, TicketItem, AddOnEntry, Ledger, CustomerRecord } from '@/types';
 
 export interface ExportParams {
   label: string;
@@ -440,4 +440,23 @@ export function exportReportExcel(params: ExportParams) {
   XLSXStyle.utils.book_append_sheet(wb, buildExpensesSheet(params), 'Expenses');
   XLSXStyle.utils.book_append_sheet(wb, buildItemSalesSheet(params), 'Item Sales');
   XLSXStyle.writeFile(wb, `PetStation_Report_${params.label.replace(/[^a-zA-Z0-9]/g, '_')}.xlsx`);
+}
+
+export function exportCustomersExcel(customers: CustomerRecord[]) {
+  const rows = [
+    ['Name', 'Phone', 'Ticket Type', 'Visits', 'Last Visit'],
+    ...customers.map(customer => [
+      customer.name,
+      customer.phone,
+      (customer.ticketTypes ?? []).join(', '),
+      customer.visitCount,
+      customer.lastVisit,
+    ]),
+  ];
+  const ws = XLSXStyle.utils.aoa_to_sheet(rows);
+  ws['!cols'] = [{ wch: 28 }, { wch: 18 }, { wch: 38 }, { wch: 12 }, { wch: 16 }];
+  const wb = XLSXStyle.utils.book_new();
+  XLSXStyle.utils.book_append_sheet(wb, ws, 'Customers');
+  const date = new Date().toISOString().slice(0, 10);
+  XLSXStyle.writeFile(wb, `PetStation_Customers_${date}.xlsx`);
 }
