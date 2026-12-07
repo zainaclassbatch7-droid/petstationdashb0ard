@@ -146,9 +146,19 @@ export async function deleteExpense(id: string) {
 }
 
 export async function fetchExpenses(): Promise<ExpenseEntry[]> {
-  const { data, error } = await supabase.from('expense_entries').select('*').order('created_at', { ascending: false });
-  if (error) { console.error('[supabase] fetchExpenses:', error.message); return []; }
-  return (data ?? []).map(r => ({
+  const allRows: any[] = [];
+  const PAGE = 1000;
+  let from = 0;
+  while (true) {
+    const { data, error } = await supabase.from('expense_entries').select('*')
+      .order('created_at', { ascending: false }).range(from, from + PAGE - 1);
+    if (error) { console.error('[supabase] fetchExpenses:', error.message); break; }
+    if (!data || data.length === 0) break;
+    allRows.push(...data);
+    if (data.length < PAGE) break;
+    from += PAGE;
+  }
+  return allRows.map(r => ({
     id: r.id, date: r.date, ledgerId: r.ledger_id, partyId: r.party_id ?? 'others', subledgerId: r.subledger_id,
     amount: r.amount, paymentMethod: r.payment_method, description: r.description,
     note: r.note, createdBy: r.created_by, createdAt: r.created_at,
